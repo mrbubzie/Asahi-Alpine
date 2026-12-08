@@ -39,3 +39,6 @@ Bound libfprint/fprintd Git downloads to three 90-second attempts with progress,
 
 ### v4.10
 Audit the compressed initramfs using host bsdtar (already installed by CI), rather than unavailable lsinitfs. Explicitly retain libelogind after build dependency cleanup.
+
+### v4.11
+GRUB selects the USB FAT filesystem by its UUID and loads /alpine/Image and /alpine/initramfs, passing the separate Btrfs UUID to Linux. First boot on tty1 prompts for a root password, then starts normal getty; no default password. The internal installer generates target-specific FAT and Btrfs UUIDs and still refuses an existing fallback EFI loader. No changes to kernel or initramfs selection. CI and hardware validation pending.

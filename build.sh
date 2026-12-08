@@ -70,9 +70,9 @@ mkdir -p "$root/boot/grub" "$root/boot/efi/EFI/BOOT"
 cat > "$root/boot/grub/grub.cfg" <<GRUB
 set timeout=5
 menuentry 'Alpine Asahi LTS' {
- search --no-floppy --fs-uuid --set=root $uuid
- linux /boot/vmlinuz-asahi-lts root=UUID=$uuid rootfstype=btrfs rw rootwait rootdelay=15
- initrd /boot/initramfs-asahi-lts
+ search --no-floppy --fs-uuid --set=root $esp
+ linux /alpine/Image root=UUID=$uuid rootfstype=btrfs rw rootwait rootdelay=15
+ initrd /alpine/initramfs
 }
 GRUB
 # Embed configuration and modules so startup does not depend on a disk prefix.
@@ -108,10 +108,16 @@ chroot "$root" rc-update add localmount boot
 chroot "$root" rc-update add dbus default
 chroot "$root" rc-update add asahi-firmware boot
 chroot "$root" rc-update add iwd default
-# Explicit live-console login; installed system requires password.
-sed -i 's@^tty1:.*@tty1::respawn:/sbin/getty --autologin root 38400 tty1@' "$root/etc/inittab"
-# Set a local password interactively from the installation environment before boot.
+# BusyBox init: use a dedicated local first-boot password prompt, then normal getty.
+install -m755 overlay/usr/local/sbin/asahi-first-login "$root/usr/local/sbin/asahi-first-login"
+sed -i '/^[[:space:]]*tty1:/d' "$root/etc/inittab"
+printf '%s\n' 'tty1::respawn:/usr/local/sbin/asahi-first-login' >> "$root/etc/inittab"
 chroot "$root" passwd -l root
+touch "$root/etc/asahi-first-login.pending"
+grep -Fx 'tty1::respawn:/usr/local/sbin/asahi-first-login' "$root/etc/inittab"
+chroot "$root" grub-script-check /boot/grub/grub.cfg
+cmp "$root/boot/vmlinuz-asahi-lts" "$root/boot/efi/alpine/Image"
+cmp "$root/boot/initramfs-asahi-lts" "$root/boot/efi/alpine/initramfs"
 rm -f "$root/etc/resolv.conf"
 touch "$root/etc/resolv.conf"
 test -s "$root/boot/efi/EFI/BOOT/BOOTAA64.EFI"
