@@ -1,0 +1,8 @@
+#!/sbin/openrc-run
+description='Import Apple vendor firmware from paired ESP'
+depend() { need localmount; before iwd; }
+start() {
+ ebegin 'Importing Apple vendor firmware'
+ /usr/local/sbin/asahi-firmware-import
+ eend $?
+}
