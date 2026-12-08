@@ -1,0 +1,68 @@
+
+name: Build Alpine 3.25 Asahi LTS
+
+on:
+  workflow_dispatch:
+    inputs:
+      kernel_run_id:
+        description: Successful Asahi-LTS build run ID (blank selects latest successful build)
+        required: false
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  image:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 120
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download LTS kernel
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.kernel_run_id }}
+        run: |
+          set -euo pipefail
+          repo=mrbubzie/Asahi-LTS
+
+          id=${RUN_ID:-$(gh run list \
+            -R "$repo" \
+            -w build.yml \
+            -b main \
+            -s success \
+            -L 1 \
+            --json databaseId \
+            --jq '.[0].databaseId')}
+
+          [[ "$id" =~ ^[0-9]+$ ]]
+
+          gh run download "$id" \
+            -R "$repo" \
+            -n linux-asahi-lts-aarch64 \
+            -D kernel
+
+          echo "$id" > kernel/run-id
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            btrfs-progs \
+            dosfstools \
+            parted \
+            zstd \
+            libarchive-tools
+
+      - name: Assemble image
+        run: sudo bash build.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: alpine-3.25-asahi-lts-aarch64
+          path: output/
+          if-no-files-found: error
+          compression-level: 0
