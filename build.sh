@@ -108,13 +108,16 @@ chroot "$root" rc-update add localmount boot
 chroot "$root" rc-update add dbus default
 chroot "$root" rc-update add asahi-firmware boot
 chroot "$root" rc-update add iwd default
-# BusyBox init: use a dedicated local first-boot password prompt, then normal getty.
-install -m755 overlay/usr/local/sbin/asahi-first-login "$root/usr/local/sbin/asahi-first-login"
+# Use standard BusyBox getty/login; avoid a custom first-login process.
+# Temporary local USB credential: change immediately after logging in.
 sed -i '/^[[:space:]]*tty1:/d' "$root/etc/inittab"
-printf '%s\n' 'tty1::respawn:/usr/local/sbin/asahi-first-login' >> "$root/etc/inittab"
-chroot "$root" passwd -l root
-touch "$root/etc/asahi-first-login.pending"
-grep -Fx 'tty1::respawn:/usr/local/sbin/asahi-first-login' "$root/etc/inittab"
+printf '%s\n' 'tty1::respawn:/sbin/getty 38400 tty1' >> "$root/etc/inittab"
+printf '%s\n' 'root:alpine-asahi' | chroot "$root" /bin/busybox chpasswd
+rm -f "$root/etc/asahi-first-login.pending"
+grep -Fx 'tty1::respawn:/sbin/getty 38400 tty1' "$root/etc/inittab"
+awk -F: '$1=="root" && $2 ~ /^\$/ {ok=1} END {exit !ok}' "$root/etc/shadow"
+printf '%s\n' 'Alpine Asahi USB v4.12 - local root login; change temporary password immediately.' > "$root/etc/issue"
+printf '%s\n' 'v4.12' > output/image-version.txt
 chroot "$root" grub-script-check /boot/grub/grub.cfg
 cmp "$root/boot/vmlinuz-asahi-lts" "$root/boot/efi/alpine/Image"
 cmp "$root/boot/initramfs-asahi-lts" "$root/boot/efi/alpine/initramfs"
