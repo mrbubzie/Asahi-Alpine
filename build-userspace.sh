@@ -19,7 +19,7 @@ CFLAGS=-I/tmp/asahi-port/include meson setup libfprint/build libfprint --prefix=
 meson compile -C libfprint/build
 meson install -C libfprint/build
  git clone --depth 1 --branch v1.94.5 https://gitlab.freedesktop.org/libfprint/fprintd.git fprintd
-meson setup fprintd/build fprintd --prefix=/usr --libdir=lib -Dsystemd=false -Ddoc=false
+meson setup fprintd/build fprintd --prefix=/usr --libdir=lib -Dsystemd=false
 meson compile -C fprintd/build
 meson install -C fprintd/build
 cd /tmp/asahi-port/asahi-lts-touchid

@@ -10,3 +10,6 @@ Enforce executable modes after copying the overlay, including the OpenRC firmwar
 
 ## v4 experimental userspace integration
 Uses the exact kernel run source commit and matching m1n1 artifact. Requires a full successful LTS run with both artifacts. Builds patched libfprint and fprintd in Alpine; Meson options and musl compatibility are not yet CI verified. Installs directly, not native APKs yet. Asahi scripts staged for review; update-m1n1 must not be run without checking boot paths. No automatic boot-chain update, SEP provisioning, or PAM changes. U-Boot remains the existing installed bootloader. Hardware testing required.
+
+## v4.1
+Remove unsupported fprintd Meson doc option; retain libfprint doc option. CI validation pending.
