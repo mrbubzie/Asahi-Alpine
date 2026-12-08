@@ -6,8 +6,8 @@ mkdir -p "$root/tmp/asahi-port" "$root/usr/lib/asahi-boot"
 cp -a "$src/userspace/packages/." "$root/tmp/asahi-port/"
 cp -a "$src/integration/asahi-scripts" "$root/tmp/asahi-port/scripts"
 install -m644 m1n1.bin "$root/usr/lib/asahi-boot/m1n1.bin"
-chroot "$root" apk add bash coreutils gzip python3 keyutils linux-pam polkit eudev glib libgusb libgudev openssl pixman cairo
-chroot "$root" apk add --virtual .asahi-build build-base git meson ninja pkgconf glib-dev libgusb-dev libgudev-dev openssl-dev pixman-dev cairo-dev gobject-introspection-dev eudev-dev linux-pam-dev polkit-dev dbus-dev python3-dev py3-packaging gettext-dev linux-headers
+chroot "$root" apk add bash coreutils gzip python3 keyutils linux-pam polkit eudev elogind glib libgusb libgudev openssl pixman cairo
+chroot "$root" apk add --virtual .asahi-build build-base git meson ninja pkgconf glib-dev libgusb-dev libgudev-dev openssl-dev pixman-dev cairo-dev gobject-introspection-dev eudev-dev linux-pam-dev elogind-dev polkit-dev dbus-dev python3-dev py3-packaging gettext-dev linux-headers
 chroot "$root" /bin/bash -se <<'BUILD'
 cd /tmp/asahi-port
 p=$PWD/libfprint-asahi-lts
@@ -19,6 +19,15 @@ CFLAGS=-I/tmp/asahi-port/include meson setup libfprint/build libfprint --prefix=
 meson compile -C libfprint/build
 meson install -C libfprint/build
  git clone --depth 1 --branch v1.94.5 https://gitlab.freedesktop.org/libfprint/fprintd.git fprintd
+# OpenRC: use elogind's sd-login compatibility library instead of libsystemd.
+python3 - <<'PATCH'
+from pathlib import Path
+p = Path('fprintd/meson.build')
+s = p.read_text()
+assert "'libsystemd'" in s, 'Expected libsystemd dependency not found'
+p.write_text(s.replace("'libsystemd'", "'libelogind'"))
+PATCH
+pkg-config --exists libelogind
 meson setup fprintd/build fprintd --prefix=/usr --libdir=lib -Dsystemd=false
 meson compile -C fprintd/build
 meson install -C fprintd/build

@@ -13,3 +13,6 @@ Uses the exact kernel run source commit and matching m1n1 artifact. Requires a f
 
 ## v4.1
 Remove unsupported fprintd Meson doc option; retain libfprint doc option. CI validation pending.
+
+## v4.2
+Use elogind and elogind-dev for fprintd sd-login compatibility; replace its Meson libsystemd dependency with libelogind while retaining -Dsystemd=false. No systemd init installation. CI and hardware validation pending.
