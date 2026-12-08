@@ -7,7 +7,7 @@ cp -a "$src/userspace/packages/." "$root/tmp/asahi-port/"
 cp -a "$src/integration/asahi-scripts" "$root/tmp/asahi-port/scripts"
 install -m644 m1n1.bin "$root/usr/lib/asahi-boot/m1n1.bin"
 chroot "$root" apk add bash coreutils gzip python3 keyutils linux-pam polkit eudev elogind glib libgusb libgudev openssl pixman cairo
-chroot "$root" apk add --virtual .asahi-build build-base git meson ninja pkgconf glib-dev libgusb-dev libgudev-dev openssl-dev pixman-dev cairo-dev gobject-introspection-dev eudev-dev linux-pam-dev elogind-dev polkit-dev dbus-dev python3-dev py3-packaging gettext-dev linux-headers
+chroot "$root" apk add --virtual .asahi-build perl build-base git meson ninja pkgconf glib-dev libgusb-dev libgudev-dev openssl-dev pixman-dev cairo-dev gobject-introspection-dev eudev-dev linux-pam-dev elogind-dev polkit-dev dbus-dev python3-dev py3-packaging gettext-dev linux-headers
 chroot "$root" /bin/bash -se <<'BUILD'
 cd /tmp/asahi-port
 p=$PWD/libfprint-asahi-lts
@@ -32,6 +32,7 @@ s = re.sub(r"dependency\(\s*get_option\('libsystemd'\)", "dependency('libelogind
 p.write_text(s)
 PATCH
 pkg-config --exists libelogind
+command -v pod2man
 meson setup fprintd/build fprintd --prefix=/usr --libdir=lib -Dsystemd=false
 meson compile -C fprintd/build
 meson install -C fprintd/build
