@@ -1,0 +1,14 @@
+#!/bin/sh
+set -eu
+# BusyBox init attaches this process to tty1. No network login bypass.
+if [ -e /etc/asahi-first-login.pending ]; then
+    printf '\nWelcome to Alpine Asahi LTS. Set your root password.\n'
+    until passwd root; do
+        printf '\nPassword setup failed. Please retry.\n'
+        sleep 1
+    done
+    rm -f /etc/asahi-first-login.pending
+    sync
+    printf '\nPassword saved. Log in as root.\n'
+fi
+exec /sbin/getty 38400 tty1
