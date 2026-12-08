@@ -17,6 +17,13 @@ m=$(mktemp -d)
 trap 'umount -R "$m" 2>/dev/null || :; rmdir "$m"' EXIT
 mount "$r" "$m"
 [ -z "$(ls -A "$m")" ] || { echo 'Root must be empty'; exit 1; }
+# Check the existing ESP before writing anything to the target root.
+mkdir -p "$m/boot/efi"
+mount -o ro "$e" "$m/boot/efi"
+[ ! -e "$m/boot/efi/EFI/BOOT/BOOTAA64.EFI" ] || { echo 'Existing EFI loader; refusing to overwrite'; exit 1; }
+umount "$m/boot/efi"
+rmdir "$m/boot/efi" "$m/boot"
+grub-install --version | grep -E '2\.12([[:space:]]|$)'
 # Copy the running persistent system without crossing mounts.
 rsync -aHAXx --numeric-ids --exclude=/dev/ --exclude=/proc/ --exclude=/sys/ --exclude=/run/ --exclude=/tmp/ --exclude=/mnt/ --exclude=/media/ / "$m/"
 for p in dev proc sys run tmp boot/efi; do mkdir -p "$m/$p"; done
