@@ -1,0 +1,33 @@
+#!/bin/sh
+set -eu
+[ "$(id -u)" = 0 ]
+[ $# = 2 ] || { echo 'Usage: setup-asahi ROOT_PARTITION SYSTEM_ESP (preformatted btrfs and FAT)'; exit 1; }
+r=$(readlink -f "$1"); e=$(readlink -f "$2")
+[ -b "$r" ] && [ -b "$e" ] && [ "$r" != "$e" ]
+[ "$(lsblk -dn -o TYPE "$r")" = part ]
+[ "$(blkid -s TYPE -o value "$r")" = btrfs ]
+[ "$(blkid -s TYPE -o value "$e")" = vfat ]
+id=$(tr -d '\000' </proc/device-tree/chosen/asahi,efi-system-partition)
+[ "$(blkid -s PARTUUID -o value "$e" | tr A-Z a-z)" = "$(echo "$id" | tr A-Z a-z)" ]
+! findmnt -rn -S "$r" >/dev/null
+! findmnt -rn -S "$e" >/dev/null
+lsblk -o NAME,SIZE,FSTYPE,MOUNTPOINTS
+printf 'Install into EMPTY %s and paired ESP %s? Type INSTALL: ' "$r" "$e"; read -r answer; [ "$answer" = INSTALL ]
+m=$(mktemp -d)
+trap 'umount -R "$m" 2>/dev/null || :; rmdir "$m"' EXIT
+mount "$r" "$m"
+[ -z "$(ls -A "$m")" ] || { echo 'Root must be empty'; exit 1; }
+# Copy the running persistent system without crossing mounts.
+rsync -aHAXx --numeric-ids --exclude=/dev/ --exclude=/proc/ --exclude=/sys/ --exclude=/run/ --exclude=/tmp/ --exclude=/mnt/ --exclude=/media/ / "$m/"
+for p in dev proc sys run tmp boot/efi; do mkdir -p "$m/$p"; done
+mount "$e" "$m/boot/efi"
+[ ! -e "$m/boot/efi/EFI/BOOT/BOOTAA64.EFI" ] || { echo 'Existing EFI loader; refusing to overwrite'; exit 1; }
+for p in dev proc sys; do mount --rbind /$p "$m/$p"; mount --make-rslave "$m/$p"; done
+u=$(blkid -s UUID -o value "$r"); v=$(blkid -s UUID -o value "$e")
+printf 'UUID=%s / btrfs defaults 0 0\nUUID=%s /boot/efi vfat defaults 0 2\n' "$u" "$v" > "$m/etc/fstab"
+chroot "$m" passwd root
+rm -f "$m/etc/inittab"; cp /etc/inittab "$m/etc/inittab"; sed -i 's/--autologin root //g' "$m/etc/inittab"
+chroot "$m" grub-install --target=arm64-efi --efi-directory=/boot/efi --boot-directory=/boot --removable --no-nvram
+sed -i "s/root=UUID=[^ ]*/root=UUID=$u/; s/--set=root .*/--set=root $u/" "$m/boot/grub/grub.cfg"
+sync
+echo 'Installed. Reboot using the paired Asahi environment.'

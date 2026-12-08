@@ -1,0 +1,20 @@
+#!/bin/sh
+set -eu
+p=/proc/device-tree/chosen/asahi,efi-system-partition
+[ -r "$p" ] || { echo 'No Asahi system ESP in device tree'; exit 1; }
+id=$(tr -d '\000' < "$p")
+dev=$(blkid -t PARTUUID="$id" -o device)
+[ -b "$dev" ]
+m=$(mktemp -d); t=$(mktemp -d)
+trap 'umount "$m" 2>/dev/null || :; rm -rf "$m" "$t"' EXIT
+mount -o ro "$dev" "$m"
+archive="$m/vendorfw/vendorfw.cpio"
+[ -f "$archive" ] || archive="$m/vendorfw/firmware.cpio"
+[ -f "$archive" ]
+(cd "$t"; cpio -id --no-absolute-filenames < "$archive")
+[ -d "$t/vendorfw" ]
+mkdir -p /lib/firmware/vendor
+cp -a "$t/vendorfw/." /lib/firmware/vendor/
+# Retry probe after firmware becomes available.
+modprobe -r brcmfmac 2>/dev/null || :
+modprobe brcmfmac
