@@ -41,7 +41,11 @@ mount "${loop}p1" "$root/boot/efi"
 for p in dev proc sys; do mount --rbind "/$p" "$root/$p"; mount --make-rslave "$root/$p"; done
 cp -L /etc/resolv.conf "$root/etc/resolv.conf"
 printf '%s\n' https://dl-4.alpinelinux.org/alpine/v3.25/main https://dl-4.alpinelinux.org/alpine/v3.25/community > "$root/etc/apk/repositories"
-chroot "$root" apk add alpine-base linux-firmware mkinitfs btrfs-progs grub-efi efibootmgr iwd dbus openresolv alpine-conf rsync cpio util-linux e2fsprogs sudo kmod mesa-dri-gallium mesa-vulkan-asahi pipewire wireplumber bluez alsa-utils
+chroot "$root" apk add alpine-base linux-firmware mkinitfs btrfs-progs efibootmgr iwd dbus openresolv alpine-conf rsync cpio util-linux e2fsprogs sudo kmod mesa-dri-gallium mesa-vulkan-asahi pipewire wireplumber bluez alsa-utils
+# Restrict the older repository to explicitly tagged GRUB packages.
+printf '%s\n' '@grubcompat https://dl-4.alpinelinux.org/alpine/v3.23/main' >> "$root/etc/apk/repositories"
+chroot "$root" apk add 'grub@grubcompat=2.12-r8' 'grub-efi@grubcompat=2.12-r8'
+chroot "$root" grub-install --version | grep -E '2\.12([[:space:]]|$)'
 bash build-userspace.sh "$root" "$PWD/lts-source"
 mkdir -p "$root/lib/modules/$kver"
 cp -a "$mod/." "$root/lib/modules/$kver/"
@@ -62,6 +66,22 @@ menuentry 'Alpine Asahi LTS' {
  initrd /boot/initramfs-asahi-lts
 }
 GRUB
+# FAT-based direct U-Boot fallback, using the live firmware device tree.
+mkdir -p "$root/boot/efi/alpine" "$root/boot/efi/extlinux"
+cp "$root/boot/vmlinuz-asahi-lts" "$root/boot/efi/alpine/Image"
+cp "$root/boot/initramfs-asahi-lts" "$root/boot/efi/alpine/initramfs"
+partuuid=$(blkid -s PARTUUID -o value "${loop}p2")
+cat > "$root/boot/efi/extlinux/extlinux.conf" <<EXTLINUX
+DEFAULT alpine
+TIMEOUT 30
+LABEL alpine
+  MENU LABEL Alpine Asahi LTS (direct)
+  LINUX /alpine/Image
+  INITRD /alpine/initramfs
+  APPEND root=PARTUUID=$partuuid rootfstype=btrfs rw rootwait
+EXTLINUX
+printf '%s\n' "$partuuid" > output/root-partuuid.txt
+chroot "$root" grub-install --version > output/grub-version.txt
 printf 'alpine-asahi\n' > "$root/etc/hostname"
 for s in devfs dmesg mdev hwdrivers; do chroot "$root" rc-update add "$s" sysinit; done
 for s in modules sysctl hostname bootmisc syslog; do chroot "$root" rc-update add "$s" boot; done

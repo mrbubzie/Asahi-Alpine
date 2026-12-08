@@ -16,3 +16,17 @@ Remove unsupported fprintd Meson doc option; retain libfprint doc option. CI val
 
 ## v4.2
 Use elogind and elogind-dev for fprintd sd-login compatibility; replace its Meson libsystemd dependency with libelogind while retaining -Dsystemd=false. No systemd init installation. CI and hardware validation pending.
+
+### v4.4
+Add Perl to the temporary build dependencies and check pod2man before configuring fprintd.
+
+### v4.5
+Explicitly link fprintd and its PAM module with libintl on musl; retain libintl at runtime.
+
+### v4.6
+Use Bash for the upstream asahi-scripts Makefile recipes, including brace expansion. Arch service files remain staged only.
+
+## v4.7 boot compatibility
+GRUB and grub-efi are pinned to Alpine v3.23 ARM64 2.12-r8 via a tagged repository. This is a temporary compatibility downgrade, not a claim of security equivalence with current GRUB. All other packages retain v3.25 repositories. The installer checks the existing EFI fallback loader before copying the root and refuses to replace it. No shared-ESP dual boot installation is implemented.
+
+The USB ESP includes /alpine/Image, /alpine/initramfs and /extlinux/extlinux.conf for direct U-Boot fallback. At the U-Boot prompt, use `usb start`, `fatls usb 0:1 /alpine`, then `sysboot usb 0:1 fat ${scriptaddr} /extlinux/extlinux.conf` (if supported). Adjust USB index as needed. If sysboot is unavailable, manually load Image and initramfs and use booti with the firmware device tree. See root-partuuid.txt for root argument. Hardware validation pending. The kernel must support raw ARM64 Image boot for this fallback.
