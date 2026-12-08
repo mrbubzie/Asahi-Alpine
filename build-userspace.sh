@@ -25,7 +25,11 @@ from pathlib import Path
 p = Path('fprintd/meson.build')
 s = p.read_text()
 assert "'libsystemd'" in s, 'Expected libsystemd dependency not found'
-p.write_text(s.replace("'libsystemd'", "'libelogind'"))
+# Preserve Meson option names; only redirect dependency resolution.
+import re
+s = re.sub(r"dependency\(\s*'libsystemd'", "dependency('libelogind'", s)
+s = re.sub(r"dependency\(\s*get_option\('libsystemd'\)", "dependency('libelogind'", s)
+p.write_text(s)
 PATCH
 pkg-config --exists libelogind
 meson setup fprintd/build fprintd --prefix=/usr --libdir=lib -Dsystemd=false
