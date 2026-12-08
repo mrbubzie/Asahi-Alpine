@@ -42,6 +42,7 @@ for p in dev proc sys; do mount --rbind "/$p" "$root/$p"; mount --make-rslave "$
 cp -L /etc/resolv.conf "$root/etc/resolv.conf"
 printf '%s\n' https://dl-4.alpinelinux.org/alpine/v3.25/main https://dl-4.alpinelinux.org/alpine/v3.25/community > "$root/etc/apk/repositories"
 chroot "$root" apk add alpine-base linux-firmware mkinitfs btrfs-progs grub-efi efibootmgr iwd dbus openresolv alpine-conf rsync cpio util-linux e2fsprogs sudo kmod mesa-dri-gallium mesa-vulkan-asahi pipewire wireplumber bluez alsa-utils
+bash build-userspace.sh "$root" "$PWD/lts-source"
 mkdir -p "$root/lib/modules/$kver"
 cp -a "$mod/." "$root/lib/modules/$kver/"
 install -m644 "$mod/vmlinuz" "$root/boot/vmlinuz-asahi-lts"
