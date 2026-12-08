@@ -1,0 +1,88 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+[[ $(uname -m) == aarch64 ]]
+mkdir -p output
+work=$(mktemp -d)
+root=$work/root
+mkdir -p "$root" "$work/pkg"
+loop=
+cleanup() {
+  for p in dev proc sys boot/efi; do umount -R "$root/$p" 2>/dev/null || true; done
+  umount "$root" 2>/dev/null || true
+  [[ -z $loop ]] || losetup -d "$loop" || true
+  rm -rf "$work"
+}
+trap cleanup EXIT
+(cd kernel; sha256sum -c SHA256SUMS)
+mapfile -t pkgs < <(find kernel -name 'linux-asahi-lts-*.pkg.tar.zst' ! -name '*headers*')
+[[ ${#pkgs[@]} == 1 ]]
+bsdtar -xf "${pkgs[0]}" -C "$work/pkg"
+mapfile -t versions < <(find "$work/pkg/usr/lib/modules" -mindepth 1 -maxdepth 1 -type d -printf '%f\n')
+[[ ${#versions[@]} == 1 ]]
+kver=${versions[0]}
+mod="$work/pkg/usr/lib/modules/$kver"
+test -s "$mod/vmlinuz"
+find "$mod" -name '*j413.dtb' | grep -q .
+base=https://dl-4.alpinelinux.org/alpine/v3.25/releases/aarch64
+file=alpine-minirootfs-3.25.0-aarch64.tar.gz
+(cd "$work"; curl -fsSLO "$base/$file"; curl -fsSLO "$base/$file.sha256"; sha256sum -c "$file.sha256")
+img=$work/alpine.img
+truncate -s 8G "$img"
+parted -s "$img" mklabel gpt mkpart ESP fat32 1MiB 513MiB set 1 esp on mkpart root btrfs 513MiB 100%
+loop=$(losetup --find --show --partscan "$img")
+udevadm settle
+mkfs.vfat -F32 "${loop}p1"
+mkfs.btrfs -f -L ALPINE "${loop}p2"
+mount "${loop}p2" "$root"
+tar -xzf "$work/$file" -C "$root"
+mkdir -p "$root/boot/efi" "$root/dev" "$root/proc" "$root/sys"
+mount "${loop}p1" "$root/boot/efi"
+for p in dev proc sys; do mount --rbind "/$p" "$root/$p"; mount --make-rslave "$root/$p"; done
+cp -L /etc/resolv.conf "$root/etc/resolv.conf"
+printf '%s\n' https://dl-4.alpinelinux.org/alpine/v3.25/main https://dl-4.alpinelinux.org/alpine/v3.25/community > "$root/etc/apk/repositories"
+chroot "$root" apk add alpine-base linux-firmware mkinitfs btrfs-progs grub-efi efibootmgr iwd dbus openresolv alpine-conf rsync cpio util-linux e2fsprogs sudo kmod mesa-dri-gallium mesa-vulkan-asahi pipewire wireplumber bluez alsa-utils
+mkdir -p "$root/lib/modules/$kver"
+cp -a "$mod/." "$root/lib/modules/$kver/"
+install -m644 "$mod/vmlinuz" "$root/boot/vmlinuz-asahi-lts"
+rm -f "$root/lib/modules/$kver/build" "$root/lib/modules/$kver/source"
+chroot "$root" depmod "$kver"
+printf 'features="base btrfs nvme usb"\n' > "$root/etc/mkinitfs/mkinitfs.conf"
+chroot "$root" mkinitfs -o /boot/initramfs-asahi-lts "$kver"
+uuid=$(blkid -s UUID -o value "${loop}p2")
+esp=$(blkid -s UUID -o value "${loop}p1")
+printf 'UUID=%s / btrfs defaults 0 0\nUUID=%s /boot/efi vfat defaults 0 2\n' "$uuid" "$esp" > "$root/etc/fstab"
+chroot "$root" grub-install --target=arm64-efi --efi-directory=/boot/efi --boot-directory=/boot --removable --no-nvram
+cat > "$root/boot/grub/grub.cfg" <<GRUB
+set timeout=5
+menuentry 'Alpine Asahi LTS' {
+ search --no-floppy --fs-uuid --set=root $uuid
+ linux /boot/vmlinuz-asahi-lts root=UUID=$uuid rootfstype=btrfs rw
+ initrd /boot/initramfs-asahi-lts
+}
+GRUB
+printf 'alpine-asahi\n' > "$root/etc/hostname"
+for s in devfs dmesg mdev hwdrivers; do chroot "$root" rc-update add "$s" sysinit; done
+for s in modules sysctl hostname bootmisc syslog; do chroot "$root" rc-update add "$s" boot; done
+cp -a overlay/. "$root/"
+chroot "$root" rc-update add dbus default
+chroot "$root" rc-update add asahi-firmware boot
+chroot "$root" rc-update add iwd default
+# Explicit live-console login; installed system requires password.
+sed -i 's@^tty1:.*@tty1::respawn:/sbin/getty --autologin root 38400 tty1@' "$root/etc/inittab"
+# Set a local password interactively from the installation environment before boot.
+chroot "$root" passwd -l root
+rm -f "$root/etc/resolv.conf"
+touch "$root/etc/resolv.conf"
+test -s "$root/boot/efi/EFI/BOOT/BOOTAA64.EFI"
+test -s "$root/boot/initramfs-asahi-lts"
+cp kernel/run-id output/kernel-run-id.txt
+printf '%s\n' "$kver" > output/kernel-version.txt
+# Export a deployment tree without mounted virtual filesystems or ESP.
+for p in dev proc sys; do umount -R "$root/$p"; done
+umount "$root/boot/efi"
+tar --numeric-owner --xattrs --acls -C "$root" -cpf - . | zstd -T2 -6 -o output/alpine-asahi-rootfs.tar.zst
+umount "$root"
+losetup -d "$loop"; loop=
+zstd -T2 -6 "$img" -o output/alpine-asahi.img.zst
+(cd output; sha256sum *.zst *.txt > SHA256SUMS)

@@ -1,2 +1,6 @@
-# Asahi-Alpine
-Uses my lts kernel and current stable branch of alpine!
+# Alpine 3.25 Asahi writable USB (experimental)
+Run the included workflow on a native ARM64 runner. It consumes the existing Asahi-LTS kernel artifact. Flash the decompressed image to a USB drive only. Interrupt existing Asahi U-Boot and run `run bootcmd_usb0`. Root console autologin is intentionally enabled on live media; no SSH server is enabled. Changes persist on Btrfs.
+
+Firmware is imported from the internal paired ESP, never redistributed. `iwctl` configures Wi-Fi. `setup-alpine` and other alpine-conf scripts are included; do not use automatic whole-disk partitioning on a Mac. Use `setup-asahi ROOT_PARTITION SYSTEM_ESP` for a dedicated Asahi UEFI-only environment with an empty preformatted Btrfs partition and its paired FAT ESP. It refuses an existing fallback EFI loader and never formats or repartitions. Boot the USB from that dedicated environment, not an existing OS's paired environment. Back up first. The installer copies the live system including any local changes and Wi-Fi credentials. Set a root password when prompted. Existing m1n1/U-Boot must be compatible with the kernel DTBs; this kit does not update them.
+
+CI and physical boot have not been tested. Firmware import, kernel initramfs USB support, package availability and cross-repository artifact permissions require validation. Standard Alpine setup-disk is not Apple-aware.
