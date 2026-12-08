@@ -52,7 +52,7 @@ from pathlib import Path
 p=Path('upstream/update-m1n1'); s=p.read_text(); a='if [ -z "$DTBS" ]; then'; assert a in s
 s=s.replace(a, 'if [ -z "$DTBS" ]; then\n    DTBS=$(find /lib/modules -path "*/dtbs/*" -name "*.dtb")\nfi\n'+a,1); p.write_text(s)
 PY
-make -C upstream PREFIX=/usr DESTDIR=/tmp/asahi-port/stage install-arch
+make -C upstream SHELL=/bin/bash PREFIX=/usr DESTDIR=/tmp/asahi-port/stage install-arch
 # Keep maintenance tools staged for explicit review; do not install pacman hooks.
 mkdir -p /usr/share/asahi-lts/scripts
 cp -a /tmp/asahi-port/stage/. /usr/share/asahi-lts/scripts/
