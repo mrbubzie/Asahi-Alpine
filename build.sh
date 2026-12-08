@@ -65,6 +65,14 @@ printf 'alpine-asahi\n' > "$root/etc/hostname"
 for s in devfs dmesg mdev hwdrivers; do chroot "$root" rc-update add "$s" sysinit; done
 for s in modules sysctl hostname bootmisc syslog; do chroot "$root" rc-update add "$s" boot; done
 cp -a overlay/. "$root/"
+# GitHub uploads may strip executable bits; enforce installed modes.
+chmod 0755 "$root/etc/init.d/asahi-firmware" \
+  "$root/usr/local/sbin/asahi-firmware-import" \
+  "$root/usr/local/sbin/setup-asahi"
+for s in /etc/init.d/asahi-firmware /usr/local/sbin/asahi-firmware-import /usr/local/sbin/setup-asahi; do
+  test -x "$root$s"
+done
+chroot "$root" rc-update add localmount boot
 chroot "$root" rc-update add dbus default
 chroot "$root" rc-update add asahi-firmware boot
 chroot "$root" rc-update add iwd default
