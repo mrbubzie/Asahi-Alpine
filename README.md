@@ -33,3 +33,6 @@ The USB ESP includes /alpine/Image, /alpine/initramfs and /extlinux/extlinux.con
 
 ## v4.8
 Standalone GRUB 2.12, expanded early hardware module feature, archive audit, root delay. Existing EFI loader remains protected. CI and hardware validation pending.
+
+### v4.9
+Bound libfprint/fprintd Git downloads to three 90-second attempts with progress, verify cloned commit IDs, then try commit-addressed GitLab archives with bounded retries. Archive fallback uses the same upstream and is not independently checksum-verified. Boot scripts unchanged.
