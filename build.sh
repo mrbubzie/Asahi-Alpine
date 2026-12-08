@@ -52,20 +52,31 @@ cp -a "$mod/." "$root/lib/modules/$kver/"
 install -m644 "$mod/vmlinuz" "$root/boot/vmlinuz-asahi-lts"
 rm -f "$root/lib/modules/$kver/build" "$root/lib/modules/$kver/source"
 chroot "$root" depmod "$kver"
-printf 'features="base btrfs nvme usb"\n' > "$root/etc/mkinitfs/mkinitfs.conf"
+# Include the Apple platform providers, not just generic USB host drivers.
+mkdir -p "$root/etc/mkinitfs/features.d"
+(cd "$root/lib/modules/$kver"; find kernel -type f \( -name '*.ko' -o -name '*.ko.*' \) | grep -E '^kernel/(drivers/(usb|phy|reset|soc|clk|pinctrl|iommu|power|regulator|mailbox|spi|hid|input|scsi|block|nvme|i2c|mfd|extcon|gpio|dma|nvmem|firmware)/|fs/btrfs/)' | sort) > "$root/etc/mkinitfs/features.d/asahi.modules"
+test -s "$root/etc/mkinitfs/features.d/asahi.modules"
+printf 'features="base btrfs nvme usb asahi"\n' > "$root/etc/mkinitfs/mkinitfs.conf"
 chroot "$root" mkinitfs -o /boot/initramfs-asahi-lts "$kver"
+# Audit the actual archive, including compressed kernel modules.
+chroot "$root" lsinitfs /boot/initramfs-asahi-lts > output/initramfs-contents.txt
+for pattern in 'dwc3' 'btrfs' 'usb.storage' 'apple'; do
+  grep -Ei "$pattern" output/initramfs-contents.txt >/dev/null || grep -Ei "$pattern" "$root/lib/modules/$kver/modules.builtin" >/dev/null || { echo "Missing early boot support: $pattern" >&2; exit 1; }
+done
 uuid=$(blkid -s UUID -o value "${loop}p2")
 esp=$(blkid -s UUID -o value "${loop}p1")
 printf 'UUID=%s / btrfs defaults 0 0\nUUID=%s /boot/efi vfat defaults 0 2\n' "$uuid" "$esp" > "$root/etc/fstab"
-chroot "$root" grub-install --target=arm64-efi --efi-directory=/boot/efi --boot-directory=/boot --removable --no-nvram
+mkdir -p "$root/boot/grub" "$root/boot/efi/EFI/BOOT"
 cat > "$root/boot/grub/grub.cfg" <<GRUB
 set timeout=5
 menuentry 'Alpine Asahi LTS' {
  search --no-floppy --fs-uuid --set=root $uuid
- linux /boot/vmlinuz-asahi-lts root=UUID=$uuid rootfstype=btrfs rw
+ linux /boot/vmlinuz-asahi-lts root=UUID=$uuid rootfstype=btrfs rw rootwait rootdelay=15
  initrd /boot/initramfs-asahi-lts
 }
 GRUB
+# Embed configuration and modules so startup does not depend on a disk prefix.
+chroot "$root" grub-mkstandalone -O arm64-efi --modules="part_gpt fat btrfs normal linux search search_fs_uuid configfile" -o /boot/efi/EFI/BOOT/BOOTAA64.EFI "boot/grub/grub.cfg=/boot/grub/grub.cfg"
 # FAT-based direct U-Boot fallback, using the live firmware device tree.
 mkdir -p "$root/boot/efi/alpine" "$root/boot/efi/extlinux"
 cp "$root/boot/vmlinuz-asahi-lts" "$root/boot/efi/alpine/Image"
@@ -78,7 +89,7 @@ LABEL alpine
   MENU LABEL Alpine Asahi LTS (direct)
   LINUX /alpine/Image
   INITRD /alpine/initramfs
-  APPEND root=PARTUUID=$partuuid rootfstype=btrfs rw rootwait
+  APPEND root=PARTUUID=$partuuid rootfstype=btrfs rw rootwait rootdelay=15
 EXTLINUX
 printf '%s\n' "$partuuid" > output/root-partuuid.txt
 chroot "$root" grub-install --version > output/grub-version.txt

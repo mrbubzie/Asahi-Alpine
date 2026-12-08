@@ -30,3 +30,6 @@ Use Bash for the upstream asahi-scripts Makefile recipes, including brace expans
 GRUB and grub-efi are pinned to Alpine v3.23 ARM64 2.12-r8 via a tagged repository. This is a temporary compatibility downgrade, not a claim of security equivalence with current GRUB. All other packages retain v3.25 repositories. The installer checks the existing EFI fallback loader before copying the root and refuses to replace it. No shared-ESP dual boot installation is implemented.
 
 The USB ESP includes /alpine/Image, /alpine/initramfs and /extlinux/extlinux.conf for direct U-Boot fallback. At the U-Boot prompt, use `usb start`, `fatls usb 0:1 /alpine`, then `sysboot usb 0:1 fat ${scriptaddr} /extlinux/extlinux.conf` (if supported). Adjust USB index as needed. If sysboot is unavailable, manually load Image and initramfs and use booti with the firmware device tree. See root-partuuid.txt for root argument. Hardware validation pending. The kernel must support raw ARM64 Image boot for this fallback.
+
+## v4.8
+Standalone GRUB 2.12, expanded early hardware module feature, archive audit, root delay. Existing EFI loader remains protected. CI and hardware validation pending.
