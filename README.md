@@ -36,3 +36,6 @@ Standalone GRUB 2.12, expanded early hardware module feature, archive audit, roo
 
 ### v4.9
 Bound libfprint/fprintd Git downloads to three 90-second attempts with progress, verify cloned commit IDs, then try commit-addressed GitLab archives with bounded retries. Archive fallback uses the same upstream and is not independently checksum-verified. Boot scripts unchanged.
+
+### v4.10
+Audit the compressed initramfs using host bsdtar (already installed by CI), rather than unavailable lsinitfs. Explicitly retain libelogind after build dependency cleanup.

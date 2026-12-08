@@ -59,7 +59,7 @@ test -s "$root/etc/mkinitfs/features.d/asahi.modules"
 printf 'features="base btrfs nvme usb asahi"\n' > "$root/etc/mkinitfs/mkinitfs.conf"
 chroot "$root" mkinitfs -o /boot/initramfs-asahi-lts "$kver"
 # Audit the actual archive, including compressed kernel modules.
-chroot "$root" lsinitfs /boot/initramfs-asahi-lts > output/initramfs-contents.txt
+bsdtar -tf "$root/boot/initramfs-asahi-lts" > output/initramfs-contents.txt
 for pattern in 'dwc3' 'btrfs' 'usb.storage' 'apple'; do
   grep -Ei "$pattern" output/initramfs-contents.txt >/dev/null || grep -Ei "$pattern" "$root/lib/modules/$kver/modules.builtin" >/dev/null || { echo "Missing early boot support: $pattern" >&2; exit 1; }
 done
