@@ -20,7 +20,7 @@ mount "$r" "$m"
 # Check the existing ESP before writing anything to the target root.
 mkdir -p "$m/boot/efi"
 mount -o ro "$e" "$m/boot/efi"
-[ ! -e "$m/boot/efi/EFI/BOOT/BOOTAA64.EFI" ] || { echo 'Existing EFI loader; refusing to overwrite'; exit 1; }
+[ ! -e "$m/boot/efi/EFI/alpine/BOOTAA64.EFI" ] && [ ! -e "$m/boot/efi/alpine" ] || { echo 'Existing Alpine EFI payload; refusing to overwrite'; exit 1; }
 umount "$m/boot/efi"
 rmdir "$m/boot/efi" "$m/boot"
 grub-install --version | grep -E '2\.12([[:space:]]|$)'
@@ -28,28 +28,28 @@ grub-install --version | grep -E '2\.12([[:space:]]|$)'
 rsync -aHAXx --numeric-ids --exclude=/dev/ --exclude=/proc/ --exclude=/sys/ --exclude=/run/ --exclude=/tmp/ --exclude=/mnt/ --exclude=/media/ / "$m/"
 for p in dev proc sys run tmp boot/efi; do mkdir -p "$m/$p"; done
 mount "$e" "$m/boot/efi"
-[ ! -e "$m/boot/efi/EFI/BOOT/BOOTAA64.EFI" ] || { echo 'Existing EFI loader; refusing to overwrite'; exit 1; }
+[ ! -e "$m/boot/efi/EFI/alpine/BOOTAA64.EFI" ] && [ ! -e "$m/boot/efi/alpine" ] || { echo 'Existing Alpine EFI payload; refusing to overwrite'; exit 1; }
 for p in dev proc sys; do mount --rbind /$p "$m/$p"; mount --make-rslave "$m/$p"; done
 u=$(blkid -s UUID -o value "$r"); v=$(blkid -s UUID -o value "$e")
-printf 'UUID=%s / btrfs defaults 0 0\nUUID=%s /boot/efi vfat defaults 0 2\n' "$u" "$v" > "$m/etc/fstab"
+printf 'UUID=%s / btrfs defaults,rw 0 0\nUUID=%s /boot/efi vfat defaults 0 2\n' "$u" "$v" > "$m/etc/fstab"
 chroot "$m" passwd root
 rm -f "$m/etc/asahi-first-login.pending"
 sed -i '/^[[:space:]]*tty1:/d' "$m/etc/inittab"
 printf '%s\n' 'tty1::respawn:/sbin/getty 38400 tty1' >> "$m/etc/inittab"
 # Never overwrite an existing Alpine payload on the target ESP.
 [ ! -e "$m/boot/efi/alpine" ] || { echo 'Existing Alpine EFI payload; refusing to overwrite'; exit 1; }
-mkdir -p "$m/boot/efi/EFI/BOOT" "$m/boot/efi/alpine"
+mkdir -p "$m/boot/efi/EFI/alpine" "$m/boot/efi/alpine"
 cp "$m/boot/vmlinuz-asahi-lts" "$m/boot/efi/alpine/Image"
 cp "$m/boot/initramfs-asahi-lts" "$m/boot/efi/alpine/initramfs"
 cat > "$m/boot/grub/grub.cfg" <<GRUB
 set timeout=5
 menuentry 'Alpine Asahi LTS' {
  search --no-floppy --fs-uuid --set=root $v
- linux /alpine/Image root=UUID=$u rootfstype=btrfs rw rootwait rootdelay=15
+ linux /alpine/Image root=UUID=$u rootfstype=btrfs rw rootwait rootdelay=15 firmware_class.path=/lib/firmware/vendor
  initrd /alpine/initramfs
 }
 GRUB
 chroot "$m" grub-script-check /boot/grub/grub.cfg
-chroot "$m" grub-mkstandalone -O arm64-efi --modules="part_gpt fat btrfs normal linux search search_fs_uuid configfile" -o /boot/efi/EFI/BOOT/BOOTAA64.EFI "boot/grub/grub.cfg=/boot/grub/grub.cfg"
+chroot "$m" grub-mkstandalone -O arm64-efi --modules="part_gpt fat btrfs normal linux search search_fs_uuid configfile" -o /boot/efi/EFI/alpine/BOOTAA64.EFI "boot/grub/grub.cfg=/boot/grub/grub.cfg"
 sync
-echo 'Installed. Reboot using the paired Asahi environment.'
+echo 'Installed. Chainload /EFI/alpine/BOOTAA64.EFI from your existing bootloader. Existing default EFI loader preserved.'

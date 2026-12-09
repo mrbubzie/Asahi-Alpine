@@ -1,20 +1,42 @@
 #!/bin/sh
 set -eu
+# Prefer the paired ESP, then inspect internal NVMe ESPs read-only.
 p=/proc/device-tree/chosen/asahi,efi-system-partition
-[ -r "$p" ] || { echo 'No Asahi system ESP in device tree'; exit 1; }
-id=$(tr -d '\000' < "$p")
-dev=$(blkid -t PARTUUID="$id" -o device)
-[ -b "$dev" ]
+id=''
+[ ! -r "$p" ] || id=$(tr -d '\000' < "$p")
+preferred=''
+[ -z "$id" ] || preferred=$(blkid -t PARTUUID="$id" -o device || :)
 m=$(mktemp -d); t=$(mktemp -d)
-trap 'umount "$m" 2>/dev/null || :; rm -rf "$m" "$t"' EXIT
-mount -o ro "$dev" "$m"
-archive="$m/vendorfw/vendorfw.cpio"
-[ -f "$archive" ] || archive="$m/vendorfw/firmware.cpio"
-[ -f "$archive" ]
-(cd "$t"; cpio -id --no-absolute-filenames < "$archive")
-[ -d "$t/vendorfw" ]
-mkdir -p /lib/firmware/vendor
-cp -a "$t/vendorfw/." /lib/firmware/vendor/
-# Retry probe after firmware becomes available.
+mounted=0
+cleanup() { if [ "$mounted" = 1 ]; then umount "$m" || return; fi; rm -rf "$m" "$t"; }
+trap cleanup EXIT
+archive=''
+for dev in $preferred /dev/nvme*n*p*; do
+ [ -b "$dev" ] || continue
+ [ "$(blkid -s TYPE -o value "$dev" 2>/dev/null || :)" = vfat ] || continue
+ mount -t vfat -o ro,nosuid,nodev,noexec "$dev" "$m" || continue
+ mounted=1
+ for name in vendorfw/vendorfw.cpio vendorfw/firmware.cpio vendorfw.cpio; do
+  if [ -s "$m/$name" ]; then archive="$m/$name"; break; fi
+ done
+ [ -z "$archive" ] || break
+ umount "$m"; mounted=0
+done
+if [ -n "$archive" ]; then
+ echo "Importing $archive from $dev"
+ (cd "$t"; cpio -id --no-absolute-filenames < "$archive")
+ src=$t
+ for dir in vendorfw vendor lib/firmware/vendor lib/firmware; do
+  if [ -d "$t/$dir/brcm" ]; then src="$t/$dir"; break; fi
+ done
+ [ -d "$src/brcm" ] || { echo 'Archive has no recognized brcm directory' >&2; exit 1; }
+ mkdir -p /lib/firmware/vendor
+ cp -a "$src/." /lib/firmware/vendor/
+else
+ echo 'No vendor archive found on internal ESPs; checking cached firmware' >&2
+fi
+[ -d /lib/firmware/vendor/brcm ] || { echo 'No cached Broadcom vendor firmware' >&2; exit 1; }
+printf %s /lib/firmware/vendor > /sys/module/firmware_class/parameters/path
+# Reprobe if early hardware discovery occurred before firmware import.
 modprobe -r brcmfmac 2>/dev/null || :
 modprobe brcmfmac
