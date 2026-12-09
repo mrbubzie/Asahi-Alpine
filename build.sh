@@ -41,7 +41,7 @@ mount "${loop}p1" "$root/boot/efi"
 for p in dev proc sys; do mount --rbind "/$p" "$root/$p"; mount --make-rslave "$root/$p"; done
 cp -L /etc/resolv.conf "$root/etc/resolv.conf"
 printf '%s\n' https://dl-4.alpinelinux.org/alpine/v3.25/main https://dl-4.alpinelinux.org/alpine/v3.25/community > "$root/etc/apk/repositories"
-chroot "$root" apk add alpine-base alpine-conf busybox-initscripts openrc kbd kbd-bkeymaps tzdata ca-certificates linux-firmware mkinitfs btrfs-progs efibootmgr iwd dbus openresolv rsync cpio util-linux e2fsprogs sudo kmod mesa-dri-gallium mesa-vulkan-asahi pipewire wireplumber bluez alsa-utils
+chroot "$root" apk add alpine-base alpine-conf openrc kbd kbd-bkeymaps tzdata ca-certificates linux-firmware mkinitfs btrfs-progs efibootmgr iwd dbus openresolv rsync cpio util-linux e2fsprogs sudo kmod mesa-dri-gallium mesa-vulkan-asahi pipewire wireplumber bluez alsa-utils
 # Restrict the older repository to explicitly tagged GRUB packages.
 printf '%s\n' '@grubcompat https://dl-4.alpinelinux.org/alpine/v3.23/main' >> "$root/etc/apk/repositories"
 chroot "$root" apk add 'grub@grubcompat=2.12-r8' 'grub-efi@grubcompat=2.12-r8'
@@ -132,8 +132,8 @@ printf '%s\n' 'root:alpine-asahi' | chroot "$root" /bin/busybox chpasswd
 rm -f "$root/etc/asahi-first-login.pending"
 grep -Fx 'tty1::respawn:/sbin/getty 38400 tty1' "$root/etc/inittab"
 awk -F: '$1=="root" && $2 ~ /^\$/ {ok=1} END {exit !ok}' "$root/etc/shadow"
-printf '%s\n' 'Alpine Asahi USB v5.1 - local root login; change temporary password immediately.' > "$root/etc/issue"
-printf '%s\n' 'v5.1' > output/image-version.txt
+printf '%s\n' 'Alpine Asahi USB v5.2 - local root login; change temporary password immediately.' > "$root/etc/issue"
+printf '%s\n' 'v5.2' > output/image-version.txt
 chroot "$root" grub-script-check /boot/grub/grub.cfg
 cmp "$root/boot/vmlinuz-asahi-lts" "$root/boot/efi/alpine/Image"
 cmp "$root/boot/initramfs-asahi-lts" "$root/boot/efi/alpine/initramfs"
