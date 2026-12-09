@@ -41,7 +41,7 @@ mount "${loop}p1" "$root/boot/efi"
 for p in dev proc sys; do mount --rbind "/$p" "$root/$p"; mount --make-rslave "$root/$p"; done
 cp -L /etc/resolv.conf "$root/etc/resolv.conf"
 printf '%s\n' https://dl-4.alpinelinux.org/alpine/v3.25/main https://dl-4.alpinelinux.org/alpine/v3.25/community > "$root/etc/apk/repositories"
-chroot "$root" apk add alpine-base linux-firmware mkinitfs btrfs-progs efibootmgr iwd dbus openresolv alpine-conf rsync cpio util-linux e2fsprogs sudo kmod mesa-dri-gallium mesa-vulkan-asahi pipewire wireplumber bluez alsa-utils
+chroot "$root" apk add alpine-base alpine-conf busybox-initscripts openrc kbd kbd-bkeymaps tzdata ca-certificates linux-firmware mkinitfs btrfs-progs efibootmgr iwd dbus openresolv rsync cpio util-linux e2fsprogs sudo kmod mesa-dri-gallium mesa-vulkan-asahi pipewire wireplumber bluez alsa-utils
 # Restrict the older repository to explicitly tagged GRUB packages.
 printf '%s\n' '@grubcompat https://dl-4.alpinelinux.org/alpine/v3.23/main' >> "$root/etc/apk/repositories"
 chroot "$root" apk add 'grub@grubcompat=2.12-r8' 'grub-efi@grubcompat=2.12-r8'
@@ -65,13 +65,13 @@ for pattern in 'dwc3' 'btrfs' 'usb.storage' 'apple'; do
 done
 uuid=$(blkid -s UUID -o value "${loop}p2")
 esp=$(blkid -s UUID -o value "${loop}p1")
-printf 'UUID=%s / btrfs defaults 0 0\nUUID=%s /boot/efi vfat defaults 0 2\n' "$uuid" "$esp" > "$root/etc/fstab"
+printf 'UUID=%s / btrfs defaults,rw 0 0\nUUID=%s /boot/efi vfat defaults 0 2\n' "$uuid" "$esp" > "$root/etc/fstab"
 mkdir -p "$root/boot/grub" "$root/boot/efi/EFI/BOOT"
 cat > "$root/boot/grub/grub.cfg" <<GRUB
 set timeout=5
 menuentry 'Alpine Asahi LTS' {
  search --no-floppy --fs-uuid --set=root $esp
- linux /alpine/Image root=UUID=$uuid rootfstype=btrfs rw rootwait rootdelay=15
+ linux /alpine/Image root=UUID=$uuid rootfstype=btrfs rw init=/sbin/init rootwait rootdelay=15 firmware_class.path=/lib/firmware/vendor
  initrd /alpine/initramfs
 }
 GRUB
@@ -89,14 +89,17 @@ LABEL alpine
   MENU LABEL Alpine Asahi LTS (direct)
   LINUX /alpine/Image
   INITRD /alpine/initramfs
-  APPEND root=PARTUUID=$partuuid rootfstype=btrfs rw rootwait rootdelay=15
+  APPEND root=PARTUUID=$partuuid rootfstype=btrfs rw init=/sbin/init rootwait rootdelay=15 firmware_class.path=/lib/firmware/vendor
 EXTLINUX
 printf '%s\n' "$partuuid" > output/root-partuuid.txt
 chroot "$root" grub-install --version > output/grub-version.txt
 printf 'alpine-asahi\n' > "$root/etc/hostname"
 for s in devfs dmesg mdev hwdrivers; do chroot "$root" rc-update add "$s" sysinit; done
-for s in modules sysctl hostname bootmisc syslog; do chroot "$root" rc-update add "$s" boot; done
+for s in root modules sysctl hostname bootmisc syslog; do chroot "$root" rc-update add "$s" boot; done
 cp -a overlay/. "$root/"
+install -d "$root/usr/sbin"
+ln -sf /usr/local/sbin/setup-asahi "$root/usr/sbin/setup-asahi"
+ln -sf /usr/local/sbin/asahi-firmware-import "$root/usr/sbin/asahi-firmware-import"
 # GitHub uploads may strip executable bits; enforce installed modes.
 chmod 0755 "$root/etc/init.d/asahi-firmware" \
   "$root/usr/local/sbin/asahi-firmware-import" \
@@ -108,6 +111,19 @@ chroot "$root" rc-update add localmount boot
 chroot "$root" rc-update add dbus default
 chroot "$root" rc-update add asahi-firmware boot
 chroot "$root" rc-update add iwd default
+# Explicitly restore native Alpine boot sequence, even if bootstrap inittab was container-oriented.
+sed -i '/^[[:space:]]*::\(sysinit\|wait\|shutdown\|ctrlaltdel\):/d' "$root/etc/inittab"
+cat > "$work/inittab" <<'INIT'
+::sysinit:/sbin/openrc sysinit
+::sysinit:/sbin/openrc boot
+::wait:/sbin/openrc default
+::shutdown:/sbin/openrc shutdown
+::ctrlaltdel:/sbin/reboot
+INIT
+cat "$root/etc/inittab" >> "$work/inittab"
+cp "$work/inittab" "$root/etc/inittab"
+chroot "$root" apk info -e kbd-bkeymaps tzdata alpine-base
+chroot "$root" test -x /usr/sbin/setup-asahi
 # Use standard BusyBox getty/login; avoid a custom first-login process.
 # Temporary local USB credential: change immediately after logging in.
 sed -i '/^[[:space:]]*tty1:/d' "$root/etc/inittab"
@@ -116,8 +132,8 @@ printf '%s\n' 'root:alpine-asahi' | chroot "$root" /bin/busybox chpasswd
 rm -f "$root/etc/asahi-first-login.pending"
 grep -Fx 'tty1::respawn:/sbin/getty 38400 tty1' "$root/etc/inittab"
 awk -F: '$1=="root" && $2 ~ /^\$/ {ok=1} END {exit !ok}' "$root/etc/shadow"
-printf '%s\n' 'Alpine Asahi USB v4.12 - local root login; change temporary password immediately.' > "$root/etc/issue"
-printf '%s\n' 'v4.12' > output/image-version.txt
+printf '%s\n' 'Alpine Asahi USB v5.1 - local root login; change temporary password immediately.' > "$root/etc/issue"
+printf '%s\n' 'v5.1' > output/image-version.txt
 chroot "$root" grub-script-check /boot/grub/grub.cfg
 cmp "$root/boot/vmlinuz-asahi-lts" "$root/boot/efi/alpine/Image"
 cmp "$root/boot/initramfs-asahi-lts" "$root/boot/efi/alpine/initramfs"
