@@ -21,11 +21,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Install build tools
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            btrfs-progs dosfstools parted \
-            zstd libarchive-tools
+        run: sudo apt-get update && sudo apt-get install -y btrfs-progs dosfstools parted zstd libarchive-tools
 
       - name: Download LTS kernel
         env:
@@ -36,54 +32,29 @@ jobs:
 
           repo=mrbubzie/Asahi-LTS
 
-          id=${RUN_ID:-$(gh run list \
-            -R "$repo" \
-            -w build.yml \
-            -b main \
-            -s success \
-            -L 1 \
-            --json databaseId \
-            --jq '.[0].databaseId')}
+          id=${RUN_ID:-$(gh run list -R "$repo" -w build.yml -b main -s success -L 1 --json databaseId --jq '.[0].databaseId')}
 
           [[ "$id" =~ ^[0-9]+$ ]]
 
-          gh run download "$id" \
-            -R "$repo" \
-            -n linux-asahi-lts-aarch64 \
-            -D kernel
+          gh run download "$id" -R "$repo" -n linux-asahi-lts-aarch64 -D kernel
 
           echo "$id" > kernel/run-id
 
-          sha=$(gh run view "$id" \
-            -R "$repo" \
-            --json headSha \
-            --jq .headSha)
+          sha=$(gh run view "$id" -R "$repo" --json headSha --jq .headSha)
 
-          git clone \
-            https://github.com/$repo.git \
-            lts-source
+          git clone https://github.com/$repo.git lts-source
 
-          git -C lts-source checkout \
-            --detach "$sha"
+          git -C lts-source checkout --detach "$sha"
 
           echo "$sha" > kernel/source-commit
 
-          gh run download "$id" \
-            -R "$repo" \
-            -n m1n1-asahi-lts-aarch64 \
-            -D m1n1-artifact
+          gh run download "$id" -R "$repo" -n m1n1-asahi-lts-aarch64 -D m1n1-artifact
 
-          (
-            cd m1n1-artifact
-            sha256sum -c SHA256SUMS
-          )
+          (cd m1n1-artifact; sha256sum -c SHA256SUMS)
 
           mkdir -p m1n1-extract
 
-          bsdtar -xf "$(find m1n1-artifact \
-            -name '*.pkg.tar.zst' \
-            -print -quit)" \
-            -C m1n1-extract
+          bsdtar -xf "$(find m1n1-artifact -name '*.pkg.tar.zst' -print -quit)" -C m1n1-extract
 
           cp m1n1-extract/usr/lib/asahi-boot/m1n1.bin .
 
